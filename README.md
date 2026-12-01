@@ -36,6 +36,16 @@ VISTA keeps packet acquisition, intrusion indicators, trained machine-learning i
 | Digital forensics | Inspects uploaded files, computes SHA-256 fingerprints, extracts strings and prepares exact-byte exports for Ghidra without execution. |
 | Notifications | Keeps configured, eligible alerts in a durable local queue if delivery fails; the notification worker retries when connectivity returns. Remote email or webhook delivery itself requires a reachable relay or endpoint. |
 
+### Offline file investigation and threat identification
+
+Cybersecurity professionals can upload suspicious files directly to VISTA's local digital forensics workspace even when the internet is disconnected. The original prototype identifies supported file formats from their bytes, computes a SHA-256 fingerprint, measures entropy over the first 2 MiB, extracts printable strings, displays a hexadecimal preview, preserves the original bytes and prepares an exact-byte export for Ghidra. These operations run locally; the file is not executed or submitted to an external analysis service.
+
+The local vulnerability repository is also available during file investigation. Analysts can use CVE identifiers, product names or other relevant keywords discovered during inspection to search cached advisories and locally mirrored NVD records, then review available vulnerability descriptions, severity and references. Bundled OWASP Top 10 guidance provides additional context. The original release supports these as separate local workflows; it does not automatically identify malware from a file hash or establish that a file exploits a particular CVE.
+
+**Planned upgrade: automatic offline file-to-intelligence correlation.** The proposed workflow will extract defensible identifiers from uploaded artifacts, search the local intelligence repository, display matching vulnerability descriptions and source evidence, and explain why a match is relevant. A separately populated local malware hash/signature catalog could support exact known-malware identification without sending the artifact online. Results will distinguish confirmed exact matches, possible associations and insufficient evidence, with intelligence freshness and source provenance visible to the analyst. A CVE reference or a suspicious string alone will not establish maliciousness, and an absent match will not establish safety.
+
+This feature is intended to reduce the number of manual investigative steps when external forensic services are inaccessible, while keeping sensitive evidence on the administrator's system. Automatic file correlation and a dedicated malware catalog are future development, not functionality validated in the published original prototype.
+
 ### Dedicated local threat intelligence repository
 
 The SQLite intelligence database persists on administrator-selected storage outside the application directory. VISTA supports an initial historical NIST NVD mirror (annual feeds from 2002 onward, including earlier records contained in those feeds), followed by incremental modified-feed synchronization. NVD feed contents are checked against the published SHA-256 checksum before import. The application also caches available records from Fortinet PSIRT, Outbreak Alerts, Threat Signals and CSAF advisories, CISA KEV, Google Project Zero, OSV, the GitHub Advisory Database and Zero Day Initiative. These sources have different scopes; not every record is a zero-day and not every source is a complete historical mirror.
@@ -129,6 +139,7 @@ A separate development version has been prepared but has not yet been validated 
 - Per-source intelligence freshness and improved packet counters.
 - Model validation and inference latency measurements.
 - Local listening-port exposure assessment and review recommendations.
+- Further planned work: automatic offline file-to-intelligence correlation and a locally populated malware fingerprint catalog (not included in the prepared upgrade).
 
 These features are **not included in this original release**. Shorter aggregation windows are not a measured end-to-end speed advantage. Later research includes GPU/NPU acceleration, multi-sensor correlation, multi-hop traceback, an authorized network port scanner, automated installation and executable distribution.
 
