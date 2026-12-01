@@ -1,0 +1,35 @@
+name: VISTA CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VISTA_INTEL_AUTO: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+      - name: Python syntax
+        run: python -m compileall -q .
+      - name: Python regression suite
+        run: python -m unittest discover -s tests -v
+      - name: Dashboard syntax and DOM checks
+        run: |
+          node --check static/app.js
+          node tests/test_dashboard.js

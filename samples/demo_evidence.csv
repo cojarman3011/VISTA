@@ -1,0 +1,10 @@
+id,incident_id,observed_at,kind,trust_domain,source,src_ip,dst_ip,client_ip,host_id,request_id,xff_claim,outcome,details
+c-pkt,lab-complete,2026-11-29T14:00:00Z,packet,pcap_sensor,tshark,198.51.100.10,10.0.0.2,,,,,unknown,Victim sees proxy peer only
+c-web,lab-complete,2026-11-29T14:00:01Z,web,webserver,apache,198.51.100.10,10.0.0.2,,,req-001,203.0.113.99,attempted,Untrusted XFF claims different upstream address
+c-gw,lab-complete,2026-11-29T14:00:01Z,gateway,gateway_sensor,lab-proxy,,,10.0.0.42,lab-host-42,req-001,,unknown,Controlled intermediary associates request ID to lab host
+c-host,lab-complete,2026-11-29T14:00:01Z,endpoint,endpoint_audit,lab-audit,10.0.0.42,198.51.100.10,,lab-host-42,req-001,,unknown,Lab endpoint log independently records same request ID
+m-pkt,lab-missing,2026-11-29T14:01:00Z,packet,pcap_sensor,tshark,198.51.100.10,10.0.0.2,,,,,unknown,Only visible proxy peer
+m-web,lab-missing,2026-11-29T14:01:01Z,web,webserver,apache,198.51.100.10,10.0.0.2,,,req-002,203.0.113.99,attempted,Forwarded header alone is insufficient
+x-pkt,lab-conflict,2026-11-29T14:02:00Z,packet,pcap_sensor,tshark,198.51.100.10,10.0.0.2,,,,,unknown,Proxy connection
+x-gw,lab-conflict,2026-11-29T14:02:01Z,gateway,gateway_sensor,lab-proxy,,,10.0.0.42,lab-host-42,req-003,,unknown,Gateway asserts source 10.0.0.42
+x-host,lab-conflict,2026-11-29T14:02:01Z,endpoint,endpoint_audit,lab-audit,10.0.0.43,198.51.100.10,,lab-host-43,req-003,,unknown,Host record contradicts gateway

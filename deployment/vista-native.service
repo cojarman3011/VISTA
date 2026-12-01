@@ -1,0 +1,18 @@
+[Unit]
+Description=VISTA native passive IDS sensor
+After=network.target
+[Service]
+Type=simple
+User=YOUR_LINUX_USER
+Group=YOUR_LINUX_GROUP
+WorkingDirectory=/mnt/SSD/VISTA_Sentinel_Unified
+EnvironmentFile=/mnt/SSD/vista.env
+ExecStart=/mnt/SSD/VISTA_Sentinel_Unified/deployment/run-service.sh native
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=true
+Restart=on-failure
+RestartSec=5
+UMask=0077
+[Install]
+WantedBy=multi-user.target

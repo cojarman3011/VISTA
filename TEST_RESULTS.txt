@@ -1,0 +1,9 @@
+Original Local Administrator Edition — publication preflight, December 1, 2026
+50 Python unittest cases passed; no failures or skips.
+Node dashboard DOM test double and JavaScript syntax checks passed.
+Python compile checks passed.
+Python 3.13.5; Node v22.16.0; local dependencies already present (ijson absent; small-feed fixtures tested, not large-feed streaming).
+SQLite ResourceWarning messages observed during tests.
+Prior authorized Ubuntu deployment: 577 frames, 566 decoded IP packets, zero kernel-reported drops; dashboard packet evidence confirmed.
+Live AI baseline accuracy, external feed synchronization, real-provider email delivery, and comparative end-to-end latency remain unverified.
+The GitHub Actions workflow has been prepared, but remote execution must be checked after pushing the source tree.
