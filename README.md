@@ -18,6 +18,55 @@ VISTA Sentinel is a standalone, local-first cybersecurity research application d
 - Ghidra-ready exact-byte export and static file inspection, without execution or automatic decompilation.
 - Dashboard statistics, durable SMTP notification queue and administrator-configured IP suppression. Optional ingestion of existing security logs.
 
+## Offline-first investigation — security without internet access
+
+**A network outage should not end a cybersecurity investigation.** VISTA is designed for the situations in which external intelligence and cloud-based analysis may be least accessible: an intrusion disrupts connectivity, an administrator isolates a compromised network to contain an incident, or an analyst works in a restricted laboratory. Its local-first architecture is a central research distinction, not simply a caching convenience.
+
+VISTA keeps packet acquisition, intrusion indicators, trained machine-learning inference, evidence storage, investigation and vulnerability lookups on the local system. It does not need to send captured traffic to a cloud AI provider, wait for a remote model response, or contact a vulnerability API for every investigation. With the native sensor running and local evidence available, the analyst can continue investigating through the local dashboard even when the internet is unavailable.
+
+### What remains available offline?
+
+| Capability | Offline behavior |
+| --- | --- |
+| Native network monitoring | Continues capturing traffic visible to the selected interface, provided the host and sensor remain operational. |
+| AI anomaly detection | Runs the trained Isolation Forest model locally on CPU; the original release uses 30-second flow windows. |
+| Packet investigation and traceback | Searches stored packet metadata and flows, reviews imported PCAP evidence, and evaluates origin hypotheses using available corroborating evidence. |
+| Vulnerability identification | Searches cached advisory records by CVE or keywords, retrieves locally mirrored NVD records, and associates explicit CVE references in evidence with stored intelligence. |
+| OWASP Top 10:2025 | Bundled reference guidance remains accessible without downloading anything at investigation time. |
+| Digital forensics | Inspects uploaded files, computes SHA-256 fingerprints, extracts strings and prepares exact-byte exports for Ghidra without execution. |
+| Notifications | Keeps configured, eligible alerts in a durable local queue if delivery fails; the notification worker retries when connectivity returns. Remote email or webhook delivery itself requires a reachable relay or endpoint. |
+
+### Dedicated local threat intelligence repository
+
+The SQLite intelligence database persists on administrator-selected storage outside the application directory. VISTA supports an initial historical NIST NVD mirror (annual feeds from 2002 onward, including earlier records contained in those feeds), followed by incremental modified-feed synchronization. NVD feed contents are checked against the published SHA-256 checksum before import. The application also caches available records from Fortinet PSIRT, Outbreak Alerts, Threat Signals and CSAF advisories, CISA KEV, Google Project Zero, OSV, the GitHub Advisory Database and Zero Day Initiative. These sources have different scopes; not every record is a zero-day and not every source is a complete historical mirror.
+
+When automatic intelligence updates are enabled, VISTA attempts synchronization every six hours. Failed updates retain previously downloaded records. The dashboard exposes source success/error status, historical NVD coverage and mirror freshness; the original version flags the NVD modified-feed mirror as stale after 12 hours without a successful refresh. If an extended outage exceeds the modified feed's rolling coverage, the synchronization process rechecks historical annual feeds.
+
+This enables rapid local reference searches and evidence correlation without a live internet round trip. It also avoids equating a missing database match with a safe system: a genuinely unknown exploit may not appear in any advisory, and AI anomalies are investigative leads rather than proof of exploitation.
+
+### Preparing for a disconnected incident
+
+After installing dependencies and configuring the same persistent `VISTA_DATA_DIR` used by the dashboard and sensor, initialize the intelligence cache while connected:
+
+```bash
+python cli.py sync-intel
+python cli.py intel-status
+```
+
+Check the reported mirror coverage, successful sources and errors before relying on the database. To deliberately pause external intelligence synchronization, use the dashboard's offline setting or start the dashboard with:
+
+```bash
+VISTA_OFFLINE=1 python cli.py serve
+```
+
+Start the native sensor and notification worker separately as described in [STANDALONE_START.md](STANDALONE_START.md). Offline mode pauses intelligence synchronization; it is not a system-wide network isolation control. Internet access is needed for initial dependency installation, intelligence downloads and subsequent updates unless these have been provisioned separately.
+
+### Research significance and current evidence
+
+The design objective is to preserve both investigative speed and evidentiary accuracy during network isolation. Local inference and intelligence retrieval are intended to reduce external-service dependencies and lookup latency, while counterfactual origin verification helps avoid unsupported attribution when evidence is incomplete. Other self-hosted security platforms can also operate offline; VISTA's proposed distinction is the combination of local native sensing, AI prioritization, locally available intelligence, forensic workflows and conservative origin verification around this joint research objective.
+
+The initial live dashboard showed **2,740 cached intelligence records and successful retrieval from 8 of 11 configured sources**. This establishes partial synchronization, not a complete historical mirror. Full disconnected-network validation, end-to-end latency and accuracy comparisons remain future experimental work. New intelligence published during an outage cannot be retrieved until connectivity is restored, and unavailable sensors or evidence cannot be reconstructed by AI.
+
 ## Live prototype
 
 ### Operations dashboard
