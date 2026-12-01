@@ -20,7 +20,28 @@ VISTA Sentinel is a standalone, local-first cybersecurity research application d
 
 ## Live prototype
 
+### Operations dashboard
+
+![VISTA operations dashboard from the live deployment](docs/operations-dashboard.png)
+
+The dashboard shows 566 stored packet samples, 2,740 cached intelligence records and successful retrieval from 8 of 11 sources. This is partial intelligence synchronization, not confirmation of complete NVD coverage or 2,740 distinct zero-day vulnerabilities. Zero alerts and anomalies in this view do not establish detection accuracy.
+
+### Packet investigation
+
 ![Actual VISTA packet investigation dashboard with private addresses redacted](docs/packet-inspection-redacted.png)
+
+### Native capture and dashboard startup
+
+![Native capture results and dashboard startup logs](docs/native-capture-and-startup.png)
+
+The terminal records the successful two-minute capture and the subsequent local dashboard startup. The startup log includes an initial 403 response and a missing favicon (404), followed by successful page and API requests.
+
+### Live dashboard API activity
+
+![Repeated successful local dashboard API requests](docs/api-activity.png)
+
+Repeated HTTP 200 responses demonstrate that the dashboard is retrieving data from its local API. They do not independently establish continuous packet capture or successful alert delivery.
+
 
 | Observed metric | Initial test |
 | --- | ---: |
