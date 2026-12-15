@@ -6,6 +6,14 @@ Research snapshot: 15 December 2026.
 
 VISTA Sentinel is a local-first passive network IDS and forensic investigation research prototype. It combines native Linux flow capture, local supervised and unsupervised machine learning, reviewed local behavior, cached intelligence, and evidence-constrained technical-origin verification. It is not an IPS and does not automatically change firewall rules or establish human identity.
 
+## Screenshots
+
+![VISTA Sentinel dashboard showing evidence records, signature alerts, ML anomalies and baseline samples](screenshots/dashboard.png)
+
+| Alerts and evidence | Zero-day intelligence | Vulnerability feeds |
+| --- | --- | --- |
+| ![Network flows and shadow-mode classifier scores](screenshots/alerts-and-evidence.png) | ![Fortinet advisory and research sources](screenshots/zero-day-intelligence.png) | ![Refresh status for Fortinet, NIST NVD and CISA KEV](screenshots/vulnerability-feeds.png) |
+
 ## Frozen release
 
 This source snapshot combines the Benchmark Upgrade archive, RF Fusion Patch and Investigation Interface Patch. The benchmark decision policy and trained-model format are unchanged. Dependency constraints for NumPy, SciPy, scikit-learn and HTTPX match the corrective installation on the Ubuntu test host. The interface patch exposes available protocol/port/flow evidence and model votes, investigation recommendations, repeated-alert grouping and review actions. Browser validation of that patch is pending. Historic records may lack model scores. The earlier Local Administrator, Research Upgrade and Hybrid Intelligence documents describe earlier development branches; not every earlier feature is present in this snapshot.
