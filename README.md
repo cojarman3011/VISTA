@@ -6,6 +6,22 @@ Research snapshot: 15 December 2026.
 
 VISTA Sentinel is a local-first passive network IDS and forensic investigation research prototype. It combines native Linux flow capture, local supervised and unsupervised machine learning, reviewed local behavior, cached intelligence, and evidence-constrained technical-origin verification. It is not an IPS and does not automatically change firewall rules or establish human identity.
 
+## Downloads — Windows x64
+
+**VISTA Sentinel V2 — Windows evaluation build (15 December 2026)**
+
+[Download the compiled Windows ZIP (84.2 MB)](https://github.com/cojarman3011/VISTA/actions/runs/49594382520/artifacts/16904889695) · [Build and verification results](https://github.com/cojarman3011/VISTA/actions/runs/49594382520) · [Windows source](https://github.com/cojarman3011/VISTA/tree/windows-v2)
+
+1. Sign in to GitHub to download the Actions artifact and extract the entire ZIP.
+2. Run `VISTA_Sentinel_V2.exe` with its accompanying `_internal` directory intact.
+3. Open http://127.0.0.1:8766 in your browser. No separate Python installation is required.
+
+The Windows x64 compilation and executable status smoke test passed. The build is unsigned and is an evaluation prototype: dashboard operation, live Npcap capture and Windows detection performance are not yet validated. Trained V2 models are not bundled; benchmark results below are from the Linux research evaluation. Install Npcap separately for authorized live capture. Offline inference requires trusted local models and cached intelligence. The default runtime directory is `%LOCALAPPDATA%\Skylinee\VISTA`; automatic intelligence refresh is disabled by default.
+
+The Actions artifact expires on 15 March 2027. Source commit: `e90e84aed35a2deb439972215f3ccfd59723d525`. Artifact SHA-256 (GitHub-reported): `d519bc659383cafbde320599f6c4682f6a14d9b524ae47cf3c2dc85272f02513`.
+
+For the current Linux source edition, follow the installation instructions below.
+
 ## Screenshots
 
 ![VISTA Sentinel dashboard showing evidence records, signature alerts, ML anomalies and baseline samples](screenshots/dashboard.png)
@@ -16,7 +32,7 @@ VISTA Sentinel is a local-first passive network IDS and forensic investigation r
 
 ## Frozen release
 
-This source snapshot combines the Benchmark Upgrade archive, RF Fusion Patch and Investigation Interface Patch. The benchmark decision policy and trained-model format are unchanged. Dependency constraints for NumPy, SciPy, scikit-learn and HTTPX match the corrective installation on the Ubuntu test host. The interface patch exposes available protocol/port/flow evidence and model votes, investigation recommendations, repeated-alert grouping and review actions. Browser validation of that patch is pending. Historic records may lack model scores. The earlier Local Administrator, Research Upgrade and Hybrid Intelligence documents describe earlier development branches; not every earlier feature is present in this snapshot.
+This source snapshot combines the Benchmark Upgrade archive, RF Fusion Patch and Investigation Interface Patch. The benchmark decision policy and trained-model format are unchanged. Dependency constraints for NumPy, SciPy, scikit-learn and HTTPX match the corrective installation on the Ubuntu test host. The interface patch exposes available protocol/port/flow evidence and model votes, investigation recommendations, repeated-alert grouping and review actions. Browser validation of that patch is pending. Historic records may lack model scores. Superseded development documents have been removed from the current tree; the [historical source snapshot](https://github.com/cojarman3011/VISTA/tree/76955bb0b6a908f80ef3d7604ef8f24f5b0c64b4) preserves them and the original source manifest for reproducibility.
 
 ## Results (UNSW-NB15)
 
