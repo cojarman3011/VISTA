@@ -6,22 +6,6 @@ Research snapshot: 15 December 2026.
 
 VISTA Sentinel is a local-first passive network IDS and forensic investigation research prototype. It combines native Linux flow capture, local supervised and unsupervised machine learning, reviewed local behavior, cached intelligence, and evidence-constrained technical-origin verification. It is not an IPS and does not automatically change firewall rules or establish human identity.
 
-## Downloads — Windows x64
-
-**VISTA Sentinel V2 — Windows evaluation build (15 December 2026)**
-
-[Download the compiled Windows ZIP (84.2 MB)](https://github.com/cojarman3011/VISTA/actions/runs/49594382520/artifacts/16904889695) · [Build and verification results](https://github.com/cojarman3011/VISTA/actions/runs/49594382520) · [Windows source](https://github.com/cojarman3011/VISTA/tree/windows-v2)
-
-1. Sign in to GitHub to download the Actions artifact and extract the entire ZIP.
-2. Run `VISTA_Sentinel_V2.exe` with its accompanying `_internal` directory intact.
-3. Open http://127.0.0.1:8766 in your browser. No separate Python installation is required.
-
-The Windows x64 compilation and executable status smoke test passed. The build is unsigned and is an evaluation prototype: dashboard operation, live Npcap capture and Windows detection performance are not yet validated. Trained V2 models are not bundled; benchmark results below are from the Linux research evaluation. Install Npcap separately for authorized live capture. Offline inference requires trusted local models and cached intelligence. The default runtime directory is `%LOCALAPPDATA%\Skylinee\VISTA`; automatic intelligence refresh is disabled by default.
-
-The Actions artifact expires on 15 March 2027. Source commit: `e90e84aed35a2deb439972215f3ccfd59723d525`. Artifact SHA-256 (GitHub-reported): `d519bc659383cafbde320599f6c4682f6a14d9b524ae47cf3c2dc85272f02513`.
-
-For the current Linux source edition, follow the installation instructions below.
-
 ## Screenshots
 
 ![VISTA Sentinel dashboard showing evidence records, signature alerts, ML anomalies and baseline samples](screenshots/dashboard.png)
@@ -75,3 +59,17 @@ The model is saved as `benchmark-shadow.joblib` and the results as `benchmark-re
 ## Verification
 
 The operator's Ubuntu server completed 23/23 automated tests after dependency correction, before applying the targeted RF and UI patches. The later RF patch passed targeted benchmark tests in the development environment; the interface patch passed JavaScript syntax and archive checks. The source snapshot is reconstructed from those three distributions, not copied directly from the live host. Live website and sensor operation were observed on 15 December; the local legacy baseline was not ready, and independent live detection performance and UI behavior remain unverified. No GPU/NPU acceleration or automatic upstream attribution is claimed.
+
+## Optional Windows edition (x64)
+
+**VISTA Sentinel V2 — Windows evaluation build (15 December 2026)**
+
+[Download the compiled Windows ZIP (84.2 MB)](https://github.com/cojarman3011/VISTA/actions/runs/49594382520/artifacts/16904889695) · [Build and verification results](https://github.com/cojarman3011/VISTA/actions/runs/49594382520) · [Windows source](https://github.com/cojarman3011/VISTA/tree/windows-v2)
+
+1. Sign in to GitHub to download the Actions artifact and extract the entire ZIP.
+2. Run `VISTA_Sentinel_V2.exe` with its accompanying `_internal` directory intact.
+3. Open http://127.0.0.1:8766 in your browser. No separate Python installation is required.
+
+The Windows x64 compilation and executable status smoke test passed. The build is unsigned and is an evaluation prototype: dashboard operation, live Npcap capture and Windows detection performance are not yet validated. Trained V2 models are not bundled; benchmark results below are from the Linux research evaluation. Install Npcap separately for authorized live capture. Offline inference requires trusted local models and cached intelligence. The default runtime directory is `%LOCALAPPDATA%\Skylinee\VISTA`; automatic intelligence refresh is disabled by default.
+
+The Actions artifact expires on 15 March 2027. Source commit: `e90e84aed35a2deb439972215f3ccfd59723d525`. Artifact SHA-256 (GitHub-reported): `d519bc659383cafbde320599f6c4682f6a14d9b524ae47cf3c2dc85272f02513`.
