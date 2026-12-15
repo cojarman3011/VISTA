@@ -1,3 +1,5 @@
+HISTORICAL DEVELOPMENT RECORD — not the authoritative V2 release description. See README.md.
+
 > Historical reference for the supplied Sentinel prototype; README.md supersedes launch, integration and validation details. Old blue-theme screenshots are intentionally omitted.
 
 # Scope, assurance and development test log

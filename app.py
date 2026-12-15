@@ -5,13 +5,8 @@ from pathlib import Path
 import secrets
 import tempfile
 import threading
-import time
 from contextlib import asynccontextmanager
 import intelligence as intel
-import offline_intel as offline
-import notifications as notify
-from pydantic import BaseModel, Field
-from fastapi.responses import JSONResponse
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -32,9 +27,8 @@ async def lifespan(app):
     stop=threading.Event()
     def worker():
         while not stop.is_set():
-            started=time.monotonic()
             intel.sync(store.root)
-            if stop.wait(max(0,21600-(time.monotonic()-started))):break
+            if stop.wait(21600):break
     thread=None
     if os.getenv('VISTA_INTEL_AUTO','1')!='0':
         thread=threading.Thread(target=worker,daemon=True);thread.start()
@@ -45,15 +39,6 @@ app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
 
 @app.middleware('http')
 async def headers(request:Request,call_next):
-    # Local administration only; do not trust forwarded client or Host headers.
-    if not request.client or request.client.host not in ('127.0.0.1','::1'):
-        return JSONResponse({'detail':'Local access only'},status_code=403)
-    host=request.headers.get('host','').lower()
-    if host not in ('127.0.0.1:8766','localhost:8766'):
-        return JSONResponse({'detail':'Untrusted dashboard host'},status_code=403)
-    origin=request.headers.get('origin')
-    if (origin and origin != 'http://'+host) or request.headers.get('sec-fetch-site') in ('cross-site','same-site'):
-        return JSONResponse({'detail':'Cross-origin request rejected'},status_code=403)
     response=await call_next(request)
     response.headers['X-Content-Type-Options']='nosniff'
     response.headers['X-Frame-Options']='DENY'
@@ -66,10 +51,7 @@ async def headers(request:Request,call_next):
 def index():return FileResponse(ROOT/'static'/'index.html')
 
 @app.get('/api/status')
-def status():
-    with store.connect() as c: count=c.execute('SELECT COUNT(*) FROM baseline').fetchone()[0]
-    if count!=store.ml.count:store.retrain()
-    return store.stats()
+def status():return store.stats()
 
 @app.get('/api/whoami')
 def whoami(request:Request):
@@ -89,7 +71,7 @@ def events(limit:int=Query(100,ge=1,le=500),alerts_only:bool=False,ip:str|None=N
 def ip_lookup(ip:str):
     addr=parse_ip(ip)
     if not addr:raise HTTPException(422,'Invalid IP address')
-    return {"ip_information":ip_information(addr),"events":store.list_events(100,False,addr),"counts":store.operational_stats(addr)["counts"],"linked_origin_evidence":cov.search_ip(addr),"evidence_graph":cov.graph(addr),
+    return {"ip_information":ip_information(addr),"events":store.list_events(100,False,addr),"linked_origin_evidence":cov.search_ip(addr),"evidence_graph":cov.graph(addr),
             "origin_assessment":"Observed packet or log address only; upstream origin and human identity remain unknown unless independently corroborated."}
 
 @app.post('/api/demo')
@@ -181,8 +163,6 @@ def intelligence_lookup(cve:str):
     except ValueError as error:raise HTTPException(422,str(error))
 @app.post('/api/intel/sync',status_code=202)
 def intelligence_sync():
-    with intel.db(store.root) as c:
-        if offline.paused(c):raise HTTPException(409,'Offline mode enabled')
     threading.Thread(target=intel.sync,args=(store.root,),daemon=True).start()
     return {'message':'Synchronization requested; inspect source status for results.'}
 @app.get('/api/cov')
@@ -200,49 +180,46 @@ async def cov_import(file:UploadFile=File(...)):
     except (ValueError,UnicodeError) as e:raise HTTPException(422,str(e))
     finally:p.unlink(missing_ok=True)
 
-@app.get('/api/intel/search')
-def intel_search(q:str=Query(min_length=1,max_length=200)):
-    with intel.db(store.root) as c:return {'records':offline.search(c,q),'coverage':offline.coverage(c)}
-@app.get('/api/intel/detail/{cve}')
-def intel_detail(cve:str):
-    if not offline.ID.fullmatch(cve):raise HTTPException(422,'Invalid CVE ID')
-    with intel.db(store.root) as c:return {'record':offline.detail(c,cve),'coverage':offline.coverage(c)}
-@app.get('/api/intel/owasp')
-def intel_owasp():return offline.reference()
-@app.post('/api/intel/offline')
-def intel_offline(enabled:bool):
-    with intel.db(store.root) as c:
-        offline.set_setting(c,'offline','1' if enabled else '0')
-        return offline.coverage(c)
+@app.get('/api/learning')
+def learning():return store.adaptive.status()
 
-class AlertSettings(BaseModel):
-    recipients:list[str]=Field(max_length=20)
-    suppression:list[str]=Field(max_length=100)
-    enabled:bool=True
-@app.get('/api/notifications')
-def notification_status():
-    with store.connect() as c:return notify.status(c)
-@app.post('/api/notifications/settings')
-def notification_settings(body:AlertSettings):
-    try:
-        with store.connect() as c:return notify.save(c,body.recipients,body.suppression,body.enabled)
+@app.post('/api/review/{ident}')
+def review(ident:int,decision:str,request:Request):
+    # Dashboard is local-only; reject cross-origin browser mutations.
+    origin=request.headers.get('origin')
+    if origin and origin not in ('http://'+request.headers.get('host',''),'https://'+request.headers.get('host','')):raise HTTPException(403,'Origin mismatch')
+    with store.connect() as c:r=c.execute('SELECT * FROM evidence WHERE id=?',(ident,)).fetchone()
+    if not r:raise HTTPException(404,'Unknown event')
+    import json
+    event=dict(r);event['details']=json.loads(event['details_json'])
+    try:store.adaptive.review(event,decision)
     except ValueError as e:raise HTTPException(422,str(e))
-@app.post('/api/notifications/test',status_code=202)
-def notification_test():
-    try:
-        with store.connect() as c:return {'queued':notify.enqueue_test(c),'message':'Queued, not yet delivered. Check delivery status.'}
-    except ValueError as e:raise HTTPException(422,str(e))
-@app.get('/api/operations')
-def operations():return store.operational_stats()
-@app.post('/api/ingest/fail2ban')
-async def fail2ban_upload(file:UploadFile=File(...)):
-    p=await receive_upload(file)
-    try:return store.import_fail2ban(p.read_text(encoding='utf-8',errors='replace'))
-    finally:p.unlink(missing_ok=True)
+    return {'decision':decision,'event_id':ident,'notice':'Review saved; no firewall changes'}
 
-@app.get('/api/captures/{sha}')
-def capture_download(sha:str):
-    if len(sha)!=64 or any(ch not in '0123456789abcdef' for ch in sha):raise HTTPException(404,'Unknown capture')
-    p=store.root/'pcap'/(sha+'.pcap')
-    if not p.is_file():raise HTTPException(404,'Original capture not retained; older import or log-only event')
-    return FileResponse(p,media_type='application/octet-stream',filename='vista_'+sha[:12]+'.pcap')
+@app.get('/api/binaries/{ident}/bytes')
+def binary_bytes(ident:str,offset:int=Query(0,ge=0),length:int=Query(256,ge=1,le=4096)):
+    if not get_sample(store,ident):raise HTTPException(404,'Unknown sample')
+    path=store.root/'binaries'/ident/'sample.bin'
+    with path.open('rb') as f:f.seek(offset);data=f.read(length)
+    return {'offset':offset,'size':path.stat().st_size,'hex':data.hex(' '),'binary':' '.join(f'{x:08b}' for x in data),'ascii':''.join(chr(x) if 32<=x<127 else '.' for x in data)}
+
+@app.post('/api/binaries/{ident}/ghidra')
+def ghidra_analysis(ident:str,request:Request):
+    origin=request.headers.get('origin')
+    if origin and origin not in ('http://'+request.headers.get('host',''),'https://'+request.headers.get('host','')):raise HTTPException(403,'Origin mismatch')
+    from ghidra_bridge import analyze
+    try:return analyze(store,ident)
+    except ValueError as e:raise HTTPException(422,str(e))
+
+
+@app.get('/api/review/pending/list')
+def pending_reviews():
+    # Include ordinary flows so the administrator can teach benign patterns.
+    with store.connect() as c:
+        c.execute('ATTACH DATABASE ? AS learning',(str(store.adaptive.db),))
+        rows=c.execute("SELECT e.* FROM evidence e LEFT JOIN learning.reviews r ON e.id=r.event_id WHERE r.event_id IS NULL AND e.sensor!='demo-synthetic' AND json_extract(e.details_json,'$.adaptive.vector') IS NOT NULL ORDER BY CASE WHEN e.kind='ml-anomaly' THEN 0 ELSE 1 END,e.id DESC LIMIT 100").fetchall()
+    import json
+    result=[]
+    for row in rows:
+        r=dict(row);r['details']=json.loads(r.pop('details_json'));result.append(r)
+    return {'events':result}

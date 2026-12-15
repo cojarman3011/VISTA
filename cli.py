@@ -13,84 +13,69 @@ def require_root():
         raise SystemExit('Set VISTA_DATA_DIR to a verified SSD-backed directory before starting.')
     return root
 
-def monitor(store,path,interval,kind='eve',from_start=False):
-    """Follow complete log records with persistent offsets. No scanning or blocking."""
-    import notifications as n
-    filename=Path(path).resolve(); name='monitor-'+kind
-    last_baseline_check=0
+def monitor(store,path,interval):
+    """Follow an explicitly configured local Suricata EVE log, without scanning."""
+    filename=Path(path)
+    offset=0; buffer=b'';previous_inode=None
+    print(f'Monitoring {filename} locally. Press Ctrl-C to stop; app alerts are recorded in SQLite.')
     while True:
         try:
-            if kind=='eve' and time.monotonic()-last_baseline_check>30:
-                with store.connect() as c:count=c.execute('SELECT COUNT(*) FROM baseline').fetchone()[0]
-                if count!=store.ml.count:store.retrain()
-                last_baseline_check=time.monotonic()
+            stat=filename.stat()
+            marker=(stat.st_dev,stat.st_ino)
+            if previous_inode!=marker or stat.st_size<offset:
+                offset=0;buffer=b'';previous_inode=marker
             with filename.open('rb') as source:
-                st=os.fstat(source.fileno()); marker=(st.st_dev,st.st_ino)
-                with store.connect() as c: cursor=c.execute('SELECT * FROM log_cursor WHERE path=?',(str(filename),)).fetchone()
-                if cursor is None:offset=0 if from_start else st.st_size
-                elif (cursor['device'],cursor['inode'])!=marker or st.st_size<cursor['offset']:offset=0
-                else:offset=cursor['offset']
-                source.seek(offset); chunk=source.read(2*1024*1024); end=chunk.rfind(b'\n')
-                if end>=0:
-                    text=chunk[:end+1].decode('utf-8','replace')
-                    if kind=='eve':
-                        rows=text.splitlines();result={'created':0}
-                        for i in range(0,len(rows),30000):result['created']+=store.import_eve('\n'.join(rows[i:i+30000]))['created']
-                    elif kind=='auth':
-                        from native_sensor import import_auth
-                        result=import_auth(store,text)
-                    else:result=store.import_fail2ban(text)
-                    offset+=end+1
-                    if result['created']:print(json.dumps(result),flush=True)
-                elif len(chunk)==2*1024*1024:offset+=len(chunk)
-                with store.connect() as c:
-                    c.execute('INSERT OR REPLACE INTO log_cursor VALUES(?,?,?,?)',(str(filename),*marker,offset));n.heartbeat(c,name,'following '+str(filename))
-        except (OSError,ValueError) as e:
-            with store.connect() as c:n.heartbeat(c,name,'ERROR '+type(e).__name__+' '+str(filename))
-            print(str(e),file=sys.stderr,flush=True)
+                source.seek(offset)
+                chunk=source.read(2*1024*1024)
+                offset=source.tell()
+            buffer+=chunk
+            if len(buffer)>2*1024*1024:
+                print('Oversized or unterminated EVE record; discarding buffer',file=sys.stderr)
+                buffer=b''
+            if b'\n' in buffer:
+                *lines,buffer=buffer.split(b'\n')
+                text=b'\n'.join(lines).decode('utf-8','replace')
+                result=store.import_eve(text)
+                if result['created']:print(json.dumps(result))
+        except FileNotFoundError:print('EVE path not present yet; monitoring...',file=sys.stderr)
         time.sleep(interval)
 
-def notify_worker(store,once=False):
-    import notifications as n
-    while True:
-        try:n.process(store)
-        except BlockingIOError:pass
-        if once:return
-        time.sleep(3)
-
 def main():
-    os.umask(0o077)
     parser=argparse.ArgumentParser(description='VISTA Sentinel — passive IDS and file triage')
     subs=parser.add_subparsers(dest='action',required=True)
     subs.add_parser('serve')
     subs.add_parser('demo')
     subs.add_parser('status')
-    p=subs.add_parser('native');p.add_argument('--interface');p.add_argument('--duration',type=float)
-    subs.add_parser('native-discover')
-    subs.add_parser('train-native-baseline')
     subs.add_parser('sync-intel')
     subs.add_parser('intel-status')
-    p=subs.add_parser('notify-worker');p.add_argument('--once',action='store_true')
-    p=subs.add_parser('monitor-fail2ban');p.add_argument('eve_file');p.add_argument('--interval',type=float,default=2.0);p.add_argument('--from-start',action='store_true')
-    p=subs.add_parser('monitor-auth');p.add_argument('eve_file');p.add_argument('--interval',type=float,default=2.0);p.add_argument('--from-start',action='store_true')
-    p=subs.add_parser('import-fail2ban');p.add_argument('eve_file')
-    p=subs.add_parser('monitor');p.add_argument('eve_file');p.add_argument('--interval',type=float,default=2.0);p.add_argument('--from-start',action='store_true')
+    p=subs.add_parser('monitor');p.add_argument('eve_file');p.add_argument('--interval',type=float,default=2.0)
     p=subs.add_parser('import-eve');p.add_argument('eve_file')
     p=subs.add_parser('train-baseline');p.add_argument('eve_file')
     p=subs.add_parser('import-pcap');p.add_argument('pcap_file')
+    p=subs.add_parser('train-supervised');p.add_argument('train_csv');p.add_argument('test_csv');p.add_argument('--holdout',default='Worms')
+    p=subs.add_parser('train-benchmark');p.add_argument('--dataset',choices=['unsw','cic2018'],required=True);p.add_argument('--train',nargs='+',required=True);p.add_argument('--test',nargs='+',required=True);p.add_argument('--holdout',required=True);p.add_argument('--max-rows',type=int,default=1000000)
+    subs.add_parser('native-discover')
+    p=subs.add_parser('native');p.add_argument('--interface',required=True);p.add_argument('--duration',type=int,default=0)
     args=parser.parse_args()
-    if args.action=='native-discover':
-        import native_sensor as native, socket
-        try:default=native.default_interface()
-        except RuntimeError:default=None
-        print(json.dumps({'interfaces':[name for _,name in socket.if_nameindex()],'default_interface':default},indent=2));return
     root=require_root()
     if args.action=='serve':
         import uvicorn
         uvicorn.run('app:app',host='127.0.0.1',port=8766,reload=False,
                     proxy_headers=False,log_level='info')
         return
+    if args.action=='train-supervised':
+        from adaptive import train
+        print(json.dumps(train(root,args.train_csv,args.test_csv,args.holdout),indent=2));return
+    if args.action=='train-benchmark':
+        from benchmark import train
+        print(json.dumps(train(root,args.train,args.test,args.dataset,args.holdout,args.max_rows),indent=2));return
+    if args.action=='native-discover':
+        import socket
+        print(json.dumps(socket.if_nameindex()));return
     store=Vista(root)
+    if args.action=='native':
+        from native_capture import capture
+        capture(store,args.interface,args.duration);return
     if args.action in ('sync-intel','intel-status'):
         import intelligence as intel
         if args.action=='sync-intel':intel.sync(store.root)
@@ -100,18 +85,9 @@ def main():
         cov.DATA_DIR=store.root;cov.DB=store.root/'cov.sqlite3';cov.setup();cov.load_demo()
         result=store.seed_demo()
     elif args.action=='status':result=store.stats()
-    elif args.action=='native':
-        import native_sensor as native
-        if args.duration is not None and args.duration<=0:raise SystemExit('Duration must be positive')
-        result=native.run(store,args.interface,args.duration)
-    elif args.action=='train-native-baseline':
-        import native_sensor as native
-        result=native.train_native(store)
-    elif args.action=='notify-worker':notify_worker(store,args.once);return
-    elif args.action=='import-fail2ban':result=store.import_fail2ban(Path(args.eve_file).read_text(encoding='utf-8'))
-    elif args.action in ('monitor','monitor-fail2ban','monitor-auth'):
+    elif args.action=='monitor':
         if args.interval<0.5:raise SystemExit('Minimum polling interval 0.5 seconds')
-        monitor(store,args.eve_file,args.interval,{'monitor':'eve','monitor-fail2ban':'fail2ban','monitor-auth':'auth'}[args.action],args.from_start);return
+        monitor(store,args.eve_file,args.interval);return
     elif args.action=='train-baseline':
         result=store.ingest_baseline(Path(args.eve_file).read_text(encoding='utf-8'))
     elif args.action=='import-eve':

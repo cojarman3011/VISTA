@@ -4,8 +4,6 @@ No live scanning, file execution, credential extraction, or autonomous containme
 """
 from __future__ import annotations
 import collections
-import notifications as notify
-import re
 from contextlib import contextmanager
 import csv
 import hashlib
@@ -129,13 +127,13 @@ CREATE TABLE IF NOT EXISTS notifications (
 class Vista:
     def __init__(self,data_dir):
         self.root=Path(data_dir).expanduser().resolve()
-        self.root.mkdir(mode=0o700,parents=True,exist_ok=True)
-        if self.root.stat().st_mode & 0o077:
-            raise PermissionError(f"VISTA runtime directory must be private (chmod 700): {self.root}")
-        (self.root/'binaries').mkdir(mode=0o700,exist_ok=True)
-        (self.root/'pcap').mkdir(mode=0o700,exist_ok=True)
+        self.root.mkdir(parents=True,exist_ok=True)
+        (self.root/'binaries').mkdir(exist_ok=True)
+        (self.root/'pcap').mkdir(exist_ok=True)
         self.db=self.root/'evidence.sqlite3'
-        with self.connect() as conn: conn.executescript(SCHEMA+notify.SCHEMA)
+        with self.connect() as conn: conn.executescript(SCHEMA)
+        from adaptive import Adaptive
+        self.adaptive=Adaptive(self.root)
         self.ml=BaselineModel()
         self.retrain()
     @contextmanager
@@ -185,9 +183,60 @@ class Vista:
                 rowid=cur.lastrowid
             else:
                 rowid=None
-            if rowid and ev['kind'] in notify.ALERTS:
-                notify.enqueue(c,rowid,ev)
+        if rowid and ev['kind'] in ('signature','ml-anomaly','heuristic'):
+            self._notify(rowid,ev)
         return rowid
+    def _notify(self,id,ev):
+        endpoint=os.getenv('VISTA_WEBHOOK_URL','').strip()
+        recipient=os.getenv('VISTA_EMAIL_TO','').strip()
+        payload={"app":"VISTA Sentinel","alert_kind":ev['kind'],
+                 "observed_source_ip":ev.get('source_ip'),
+                 "destination_ip":ev.get('destination_ip'),"timestamp":ev.get('observed_at'),
+                 "title":ev.get('title'),"evidence_id":id,
+                 "origin_status":"UPSTREAM_ORIGIN_NOT_VERIFIED"}
+        outcomes=[]
+        if endpoint:
+            parsed=urlparse(endpoint)
+            if parsed.scheme!='https' or not parsed.hostname:
+                outcomes.append(('webhook','configuration-error','Webhook URL must use HTTPS'))
+            else:
+                token=os.getenv('VISTA_WEBHOOK_TOKEN','')
+                data=json.dumps(payload).encode()
+                headers={'Content-Type':'application/json','User-Agent':'VISTA-Sentinel/1.0'}
+                if token: headers['Authorization']='Bearer '+token
+                try:
+                    req=urllib_request.Request(endpoint,data=data,headers=headers,method='POST')
+                    with urllib_request.urlopen(req,timeout=3) as resp:
+                        outcomes.append(('webhook',f'http-{resp.status}',''))
+                except Exception as exc:
+                    outcomes.append(('webhook','failed',str(exc)[:240]))
+        if recipient:
+            host=os.getenv('VISTA_SMTP_HOST','').strip()
+            user=os.getenv('VISTA_SMTP_USER','').strip()
+            password=os.getenv('VISTA_SMTP_PASS','')
+            sender=os.getenv('VISTA_EMAIL_FROM',user).strip()
+            port=safe_int(os.getenv('VISTA_SMTP_PORT','465'),465)
+            if not host or not sender or not user or not password or not 1<=port<=65535:
+                outcomes.append(('email','configuration-error','SMTP host, from, user, pass, or port not set'))
+            else:
+                msg=EmailMessage()
+                msg['From']=sender
+                msg['To']=recipient
+                msg['Subject']='VISTA Sentinel alert — observed source IP '+str(ev.get('source_ip'))
+                msg.set_content('An observation requires review. Open your authorized VISTA dashboard and select Allow or Do Not Allow. This is not actor attribution.\n\n'+
+                                json.dumps(payload,indent=2))
+                try:
+                    with smtplib.SMTP_SSL(host,port,context=ssl.create_default_context(),timeout=5) as smtp:
+                        smtp.login(user,password)
+                        smtp.send_message(msg)
+                    outcomes.append(('email','sent',''))
+                except Exception as exc:
+                    outcomes.append(('email','failed',str(exc)[:240]))
+        if outcomes:
+            with self.connect() as c:
+                for channel,status,error in outcomes:
+                    c.execute('INSERT INTO notifications(evidence_id,sent_at,status,result) VALUES(?,?,?,?)',
+                              (id,utc_now(),channel+':'+status,error))
     def import_eve(self,text,sensor='suricata-eve'):
         created=0;skipped=0;alerts=0;anomalies=0
         for ln,line in enumerate(text.splitlines(),1):
@@ -201,11 +250,17 @@ class Vista:
             src=parse_ip(item.get('src_ip'));dest=parse_ip(item.get('dest_ip'))
             if not src or not dest:skipped+=1;continue
             uid=hashlib.sha256((sensor+'\0'+line).encode()).hexdigest()
-            ml=None
+            ml=None; adaptive=None
             kind='signature' if typ=='alert' else 'flow'
             if typ=='flow':
                 ml=self.ml.evaluate(flow_features(item))
                 if ml['anomaly']:kind='ml-anomaly'
+                if sensor!='demo-synthetic':
+                    with self.connect() as c:
+                        if c.execute('SELECT 1 FROM evidence WHERE uid=?',(uid,)).fetchone():continue
+                    adaptive=self.adaptive.assess(item)
+                    if adaptive['status'] in ('known-attack-candidate','unknown-threat-candidate','previously-rejected-candidate','local-deviation-candidate'):kind='ml-anomaly'
+                    elif adaptive.get('familiar') and adaptive['status'] in ('untrained','normal-candidate'):kind='flow'
             alert=item.get('alert',{}) if isinstance(item.get('alert'),dict) else {}
             title=(str(alert.get('signature','Suricata IDS alert')) if typ=='alert'
                    else ('ML network-flow deviation' if kind=='ml-anomaly' else 'Network flow'))
@@ -215,23 +270,21 @@ class Vista:
                 'protocol':str(item.get('proto',''))[:16], 'title':title[:240],
                 'severity':safe_int(alert.get('severity')) if kind=='signature' else (3 if kind=='ml-anomaly' else 0),
                 'ml_score':ml.get('score') if ml else None,
-                'details':{'event_type':typ,'flow_id':item.get('flow_id'), 'suricata_flow_id':item.get('flow_id') if sensor=='suricata-eve' else None,
+                'details':{'event_type':typ,'suricata_flow_id':item.get('flow_id'),
                            'category':alert.get('category'), 'signature_id':alert.get('signature_id'),
-                           'action':alert.get('action'), 'flow':item.get('flow'), 'app_proto':item.get('app_proto'), 'in_iface':item.get('in_iface'), 'community_id':item.get('community_id'), 'alert_metadata':alert.get('metadata'),
-                           'ml':ml, 'source_caveat':'Observed network source, not verified upstream origin'}}
+                           'action':alert.get('action'), 'flow':item.get('flow') if typ=='flow' else None,
+                           'ml':ml, 'adaptive':adaptive, 'source_caveat':'Observed network source, not verified upstream origin'}}
             if self._insert_event(ev):
                 created+=1;alerts+=int(kind=='signature');anomalies+=int(kind=='ml-anomaly')
         return {'created':created,'skipped':skipped,'signature_alerts':alerts,'ml_anomalies':anomalies,
                 'ml_ready':self.ml.model is not None}
     def import_pcap(self,file_path):
         if not shutil.which('tshark'):
-            from native_sensor import import_classic_pcap
-            return import_classic_pcap(self,file_path)
+            raise RuntimeError('TShark not found. Install tshark with your OS package manager before PCAP import.')
         fields=['frame.number','frame.time_epoch','ip.src','ip.dst','ipv6.src','ipv6.dst',
-                'tcp.srcport','tcp.dstport','udp.srcport','udp.dstport','tcp.flags.syn','tcp.flags.ack',
-                'frame.len','frame.protocols','ip.ttl','ipv6.hlim','tcp.flags','tcp.len','udp.length']
+                'tcp.srcport','tcp.dstport','udp.srcport','udp.dstport','tcp.flags.syn','tcp.flags.ack']
         cmd=['tshark','-n','-r',str(file_path),'-c',str(MAX_PCAP_PACKETS),'-T','fields',
-             '-E','separator=/t','-E','quote=d','-E','occurrence=f']
+             '-E','separator=/t','-E','quote=d']
         for field in fields: cmd+=['-e',field]
         result=subprocess.run(cmd,stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=45)
         if result.returncode:
@@ -239,15 +292,9 @@ class Vista:
         count=0
         sweeps=collections.defaultdict(lambda:{'ports':set(),'frames':[],'first':None,'last':None})
         capture_sha=hash_file(file_path)
-        retained=self.root/'pcap'/(capture_sha+'.pcap')
-        if not retained.exists():
-            temp=retained.with_suffix('.'+uuid.uuid4().hex+'.tmp')
-            try:
-                shutil.copyfile(file_path,temp);temp.chmod(0o600);os.replace(temp,retained)
-            finally:temp.unlink(missing_ok=True)
         for row in csv.reader(result.stdout.splitlines(),delimiter='\t',quotechar='"'):
             if len(row)!=len(fields): continue
-            frame,stamp,s4,d4,s6,d6,sp,dp,usp,udp,syn,ack,length,protocols,ttl,hlim,flags,tcp_len,udp_len=row
+            frame,stamp,s4,d4,s6,d6,sp,dp,usp,udp,syn,ack=row
             src=parse_ip(s4 or s6);dst=parse_ip(d4 or d6)
             if not src or not dst:continue
             dest_port=safe_int(dp or udp)
@@ -257,7 +304,7 @@ class Vista:
                 'protocol':'TCP' if dp else ('UDP' if udp else 'IP'),
                 'title':'Observed packet','severity':0,
                 'details':{'frame':safe_int(frame),'capture_sha256':capture_sha,
-                           'tcp_syn':syn=='1','tcp_ack':ack=='1','frame_length':safe_int(length),'protocol_stack':protocols,'ipv4_ttl':safe_int(ttl) if ttl else None,'ipv6_hop_limit':safe_int(hlim) if hlim else None,'tcp_flags':flags,'tcp_payload_length':safe_int(tcp_len) if tcp_len else None,'udp_length':safe_int(udp_len) if udp_len else None}}
+                           'tcp_syn':syn=='1','tcp_ack':ack=='1'}}
             if self._insert_event(ev):count+=1
             if syn=='1' and ack!='1' and dest_port:
                 s=sweeps[(src,dst)]
@@ -280,7 +327,7 @@ class Vista:
                 'total_packets_analyzed_limit':MAX_PCAP_PACKETS,'capture_sha256':capture_sha}
     def list_events(self,limit=150,only_alerts=False,ip=None):
         clauses=[];args=[]
-        if only_alerts:clauses.append("kind in ('signature','ml-anomaly','heuristic','auth-failure','ban')")
+        if only_alerts:clauses.append("kind in ('signature','ml-anomaly','heuristic')")
         if ip:
             if not parse_ip(ip):return []
             clauses.append('(source_ip=? OR destination_ip=?)');args.extend([ip,ip])
@@ -291,23 +338,6 @@ class Vista:
         for r in rows:
             o=dict(r);o['details']=json.loads(o.pop('details_json'));result.append(o)
         return result
-    def import_fail2ban(self,text,sensor='fail2ban'):
-        created=0
-        for line in text.splitlines():
-            m=re.search(r'\[([^\]]+)\]\s+(Found|Ban|Unban)\s+(\S+)',line)
-            if not m:continue
-            jail,action,addr=m.groups();addr=parse_ip(addr)
-            if not addr:continue
-            kind={'Found':'auth-failure','Ban':'ban','Unban':'unban'}[action]
-            ev={'uid':hashlib.sha256((sensor+'\0'+line).encode()).hexdigest(),'sensor':sensor,'kind':kind,'observed_at':line[:23],'source_ip':addr,'title':f'Fail2Ban {action} ({jail})','severity':2 if action=='Ban' else 3,'details':{'jail':jail,'action':action,'log_line':line[:2000],'qualification':'Found is a filter match; not necessarily a unique failed login.'}}
-            created+=int(self._insert_event(ev) is not None)
-        return {'created':created}
-    def operational_stats(self,ip=None):
-        where=' WHERE source_ip=?' if ip else ''; args=(ip,) if ip else ()
-        with self.connect() as c:
-            group={r[0]:r[1] for r in c.execute('SELECT kind,count(*) FROM evidence'+where+' GROUP BY kind',args)}
-            rows=[dict(r) for r in c.execute("SELECT source_ip, count(*) AS observations, sum(kind IN ('signature','heuristic')) AS signatures, sum(kind='ml-anomaly') AS anomalies, sum(kind='auth-failure') AS failures, sum(kind='ban') AS bans, sum(kind='unban') AS unbans FROM evidence WHERE source_ip IS NOT NULL GROUP BY source_ip ORDER BY signatures+anomalies+failures+bans DESC,observations DESC LIMIT 50")]
-            return {'counts':group,'sources':rows,'fail2ban_notice':'Auth counts include explicit OpenSSH failures and optional Fail2Ban filter matches; overlapping sources may count the same attempt twice. Ban counts are imported actions, not native blocking.'}
     def stats(self):
         with self.connect() as c:
             group={r['kind']:r['n'] for r in c.execute('SELECT kind,COUNT(*) n FROM evidence GROUP BY kind')}

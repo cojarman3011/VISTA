@@ -73,7 +73,7 @@ class CoreTests(unittest.TestCase):
         p=Path(self.tmp.name)/'test.pcap'
         p.write_bytes(b'pcap placeholder')
         line=lambda i:'\t'.join([str(i),str(1234567+i),'198.51.100.23','10.20.0.2','','',
-                                  '44550',str(8000+i),'','','1','0','60','eth:ip:tcp','64','','0x0002','0',''])
+                                  '44550',str(8000+i),'','','1','0'])
         with patch('vista_core.shutil.which',return_value='/usr/bin/tshark'),\
              patch('vista_core.subprocess.run',return_value=Mock(returncode=0,stdout='\n'.join(map(line,range(10))),stderr='')):
             res=self.v.import_pcap(p)
@@ -97,8 +97,6 @@ class CoreTests(unittest.TestCase):
              'VISTA_SMTP_PORT':'465'}
         with patch.dict(os.environ,env),patch('vista_core.smtplib.SMTP_SSL',return_value=fake):
             self.v.import_eve(json.dumps(obj))
-            import notifications
-            notifications.process(self.v)
         self.assertIn('198.51.100.23',fake.msg['Subject'])
         self.assertIn('UPSTREAM_ORIGIN_NOT_VERIFIED',fake.msg.get_content())
         with self.v.connect() as db:
@@ -118,7 +116,7 @@ class WebTests(unittest.TestCase):
         if 'app' in sys.modules:del sys.modules['app']
         self.app=importlib.import_module('app').app
         from fastapi.testclient import TestClient
-        self.client=TestClient(self.app,base_url="http://127.0.0.1:8766",client=("127.0.0.1",50000))
+        self.client=TestClient(self.app)
     def tearDown(self):self.client.close();self.tmp.cleanup()
     def test_home_and_status(self):
         self.assertEqual(self.client.get('/').status_code,200)

@@ -1,166 +1,53 @@
-# VISTA Sentinel
+# VISTA Sentinel — Benchmark Intelligence V2
 
-**Fast, accurate, evidence-supported cyber intrusion investigation.**
+**When the Evidence Lies: Local Artificial Intelligence and Hybrid Threat Intelligence for Real-Time Cyber Intrusion Investigation**  
+Corey Jarman · University of the District of Columbia · Computer Science and Engineering  
+Research snapshot: 15 December 2026.
 
-![VISTA CI](https://github.com/cojarman3011/VISTA/actions/workflows/ci.yml/badge.svg)
+VISTA Sentinel is a local-first passive network IDS and forensic investigation research prototype. It combines native Linux flow capture, local supervised and unsupervised machine learning, reviewed local behavior, cached intelligence, and evidence-constrained technical-origin verification. It is not an IPS and does not automatically change firewall rules or establish human identity.
 
-VISTA Sentinel is a standalone, local-first cybersecurity research application developed for security professionals. Its objective is to reduce the elapsed time between observing suspicious network activity and reaching a reliable, evidence-supported conclusion about an intrusion and its technical origin. It is a passive IDS and investigative prototype, not an IPS or production-validated security product.
+## Frozen release
 
-**This repository contains the original Local Administrator Edition**, the version used in the authorized live Ubuntu demonstration on December 1, 2026. The Research Upgrade Edition is not included.
+This source snapshot combines the Benchmark Upgrade archive, RF Fusion Patch and Investigation Interface Patch. The benchmark decision policy and trained-model format are unchanged. Dependency constraints for NumPy, SciPy, scikit-learn and HTTPX match the corrective installation on the Ubuntu test host. The interface patch exposes available protocol/port/flow evidence and model votes, investigation recommendations, repeated-alert grouping and review actions. Browser validation of that patch is pending. Historic records may lack model scores. The earlier Local Administrator, Research Upgrade and Hybrid Intelligence documents describe earlier development branches; not every earlier feature is present in this snapshot.
 
-## Capabilities
+## Results (UNSW-NB15)
 
-- Native Linux packet capture, deterministic intrusion indicators and IP-flow analysis; no external IDS required.
-- Local CPU-based Isolation Forest anomaly detection using approximately 30-second flow aggregation windows; no LLM or cloud AI required.
-- Wireshark-style packet and IP investigation, with native classic Ethernet PCAP import and retained imported captures for review.
-- Counterfactual origin verification in controlled scenarios, with abstention when evidence is missing or inconsistent. An observed address is not proof of an attacker’s identity.
-- Local vulnerability intelligence, scheduled six-hour refresh, NIST NVD, CISA KEV, Fortinet advisories, Project Zero, OSV, GitHub advisories and OWASP Top 10 guidance. Offline lookup requires an initial successful download.
-- Ghidra-ready exact-byte export and static file inspection, without execution or automatic decompilation.
-- Dashboard statistics, durable SMTP notification queue and administrator-configured IP suppression. Optional ingestion of existing security logs.
+| Metric | V1 fusion | V2 fusion | V2 Random Forest alone |
+|---|---:|---:|---:|
+| Attack recall | 22.29% | 98.43% | 98.21% |
+| Precision | 24.94% | 44.28% | 60.28% |
+| F1 | 23.54% | 61.08% | 74.70% |
+| False-positive rate | 2.57% | 4.74% | 2.48% |
+| Held-out reconnaissance alert recall | 0.75% | 99.86% | 99.86% |
+| Batch inference (ms/flow) | 0.01483 | 0.01501 | Not isolated |
 
-## Offline-first investigation — security without internet access
+The two runs used the same evaluation partition (335,959 observations), so V2 is an exploratory, paired comparison, not independent confirmation. V2 removes the fixed 0.75 Random Forest vote gate in benchmark fusion; a non-normal argmax or Isolation Forest anomaly becomes a shadow candidate. Gaussian Naive Bayes is recorded separately. Explicit unknown classification recall was 0% in V2. These are binary attack-detection metrics, not proof of zero-day detection or correct attack-family identification. The live sensor's 10-second windows differ from benchmark flows. Reported inference excludes acquisition, evidence storage and investigation. See [raw reports and experiment details](research/2026-12-15/README.md).
 
-**A network outage should not end a cybersecurity investigation.** VISTA is designed for the situations in which external intelligence and cloud-based analysis may be least accessible: an intrusion disrupts connectivity, an administrator isolates a compromised network to contain an incident, or an analyst works in a restricted laboratory. Its local-first architecture is a central research distinction, not simply a caching convenience.
+## Install locally (Linux, Python 3.12)
 
-VISTA keeps packet acquisition, intrusion indicators, trained machine-learning inference, evidence storage, investigation and vulnerability lookups on the local system. It does not need to send captured traffic to a cloud AI provider, wait for a remote model response, or contact a vulnerability API for every investigation. With the native sensor running and local evidence available, the analyst can continue investigating through the local dashboard even when the internet is unavailable.
-
-### What remains available offline?
-
-| Capability | Offline behavior |
-| --- | --- |
-| Native network monitoring | Continues capturing traffic visible to the selected interface, provided the host and sensor remain operational. |
-| AI anomaly detection | Runs the trained Isolation Forest model locally on CPU; the original release uses 30-second flow windows. |
-| Packet investigation and traceback | Searches stored packet metadata and flows, reviews imported PCAP evidence, and evaluates origin hypotheses using available corroborating evidence. |
-| Vulnerability identification | Searches cached advisory records by CVE or keywords, retrieves locally mirrored NVD records, and associates explicit CVE references in evidence with stored intelligence. |
-| OWASP Top 10:2025 | Bundled reference guidance remains accessible without downloading anything at investigation time. |
-| Digital forensics | Inspects uploaded files, computes SHA-256 fingerprints, extracts strings and prepares exact-byte exports for Ghidra without execution. |
-| Notifications | Keeps configured, eligible alerts in a durable local queue if delivery fails; the notification worker retries when connectivity returns. Remote email or webhook delivery itself requires a reachable relay or endpoint. |
-
-### Offline file investigation and threat identification
-
-Cybersecurity professionals can upload suspicious files directly to VISTA's local digital forensics workspace even when the internet is disconnected. The original prototype identifies supported file formats from their bytes, computes a SHA-256 fingerprint, measures entropy over the first 2 MiB, extracts printable strings, displays a hexadecimal preview, preserves the original bytes and prepares an exact-byte export for Ghidra. These operations run locally; the file is not executed or submitted to an external analysis service.
-
-The local vulnerability repository is also available during file investigation. Analysts can use CVE identifiers, product names or other relevant keywords discovered during inspection to search cached advisories and locally mirrored NVD records, then review available vulnerability descriptions, severity and references. Bundled OWASP Top 10 guidance provides additional context. The original release supports these as separate local workflows; it does not automatically identify malware from a file hash or establish that a file exploits a particular CVE.
-
-**Planned upgrade: automatic offline file-to-intelligence correlation.** The proposed workflow will extract defensible identifiers from uploaded artifacts, search the local intelligence repository, display matching vulnerability descriptions and source evidence, and explain why a match is relevant. A separately populated local malware hash/signature catalog could support exact known-malware identification without sending the artifact online. Results will distinguish confirmed exact matches, possible associations and insufficient evidence, with intelligence freshness and source provenance visible to the analyst. A CVE reference or a suspicious string alone will not establish maliciousness, and an absent match will not establish safety.
-
-This feature is intended to reduce the number of manual investigative steps when external forensic services are inaccessible, while keeping sensitive evidence on the administrator's system. Automatic file correlation and a dedicated malware catalog are future development, not functionality validated in the published original prototype.
-
-### Dedicated local threat intelligence repository
-
-The SQLite intelligence database persists on administrator-selected storage outside the application directory. VISTA supports an initial historical NIST NVD mirror (annual feeds from 2002 onward, including earlier records contained in those feeds), followed by incremental modified-feed synchronization. NVD feed contents are checked against the published SHA-256 checksum before import. The application also caches available records from Fortinet PSIRT, Outbreak Alerts, Threat Signals and CSAF advisories, CISA KEV, Google Project Zero, OSV, the GitHub Advisory Database and Zero Day Initiative. These sources have different scopes; not every record is a zero-day and not every source is a complete historical mirror.
-
-When automatic intelligence updates are enabled, VISTA attempts synchronization every six hours. Failed updates retain previously downloaded records. The dashboard exposes source success/error status, historical NVD coverage and mirror freshness; the original version flags the NVD modified-feed mirror as stale after 12 hours without a successful refresh. If an extended outage exceeds the modified feed's rolling coverage, the synchronization process rechecks historical annual feeds.
-
-This enables rapid local reference searches and evidence correlation without a live internet round trip. It also avoids equating a missing database match with a safe system: a genuinely unknown exploit may not appear in any advisory, and AI anomalies are investigative leads rather than proof of exploitation.
-
-### Preparing for a disconnected incident
-
-After installing dependencies and configuring the same persistent `VISTA_DATA_DIR` used by the dashboard and sensor, initialize the intelligence cache while connected:
-
-```bash
-python cli.py sync-intel
-python cli.py intel-status
-```
-
-Check the reported mirror coverage, successful sources and errors before relying on the database. To deliberately pause external intelligence synchronization, use the dashboard's offline setting or start the dashboard with:
-
-```bash
-VISTA_OFFLINE=1 python cli.py serve
-```
-
-Start the native sensor and notification worker separately as described in [STANDALONE_START.md](STANDALONE_START.md). Offline mode pauses intelligence synchronization; it is not a system-wide network isolation control. Internet access is needed for initial dependency installation, intelligence downloads and subsequent updates unless these have been provisioned separately.
-
-### Research significance and current evidence
-
-The design objective is to preserve both investigative speed and evidentiary accuracy during network isolation. Local inference and intelligence retrieval are intended to reduce external-service dependencies and lookup latency, while counterfactual origin verification helps avoid unsupported attribution when evidence is incomplete. Other self-hosted security platforms can also operate offline; VISTA's proposed distinction is the combination of local native sensing, AI prioritization, locally available intelligence, forensic workflows and conservative origin verification around this joint research objective.
-
-The initial live dashboard showed **2,740 cached intelligence records and successful retrieval from 8 of 11 configured sources**. This establishes partial synchronization, not a complete historical mirror. Full disconnected-network validation, end-to-end latency and accuracy comparisons remain future experimental work. New intelligence published during an outage cannot be retrieved until connectivity is restored, and unavailable sensors or evidence cannot be reconstructed by AI.
-
-## Live prototype
-
-### Operations dashboard
-
-![VISTA operations dashboard from the live deployment](docs/operations-dashboard.png)
-
-The dashboard shows 566 stored packet samples, 2,740 cached intelligence records and successful retrieval from 8 of 11 sources. This is partial intelligence synchronization, not confirmation of complete NVD coverage or 2,740 distinct zero-day vulnerabilities. Zero alerts and anomalies in this view do not establish detection accuracy.
-
-### Packet investigation
-
-![Actual VISTA packet investigation dashboard with private addresses redacted](docs/packet-inspection-redacted.png)
-
-### Native capture and dashboard startup
-
-![Native capture results and dashboard startup logs](docs/native-capture-and-startup.png)
-
-The terminal records the successful two-minute capture and the subsequent local dashboard startup. The startup log includes an initial 403 response and a missing favicon (404), followed by successful page and API requests.
-
-### Live dashboard API activity
-
-![Repeated successful local dashboard API requests](docs/api-activity.png)
-
-Repeated HTTP 200 responses demonstrate that the dashboard is retrieving data from its local API. They do not independently establish continuous packet capture or successful alert delivery.
-
-
-| Observed metric | Initial test |
-| --- | ---: |
-| Captured Ethernet frames | 577 |
-| Decoded IP packets | 566 |
-| Kernel-reported packet drops | 0 |
-| Peak sensor memory | 11.4 MiB |
-| Total sensor CPU time | 1.237 s |
-
-The decoded packet records were subsequently visible in the dashboard. These observations establish preliminary capture feasibility, not comparative detection speed, detection accuracy or attribution accuracy. The deployed AI baseline, real-provider email delivery and full intelligence synchronization still require validation.
-
-## Installation
-
-Use Linux with Python, adequate SSD storage, and administrator authorization for native packet capture. See [STANDALONE_START.md](STANDALONE_START.md) for the native sensor test, continuous systemd services, notification setup and secure access. Keep runtime outside the source directory to preserve evidence and settings during upgrades.
-
-```bash
-git clone https://github.com/cojarman3011/VISTA.git
-cd VISTA
+```sh
 python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-export VISTA_DATA_DIR="$HOME/vista-sentinel-data"
-mkdir -p -m 700 "$VISTA_DATA_DIR"
-python cli.py native-discover
-VISTA_INTEL_AUTO=0 python cli.py serve
+.venv/bin/python -m pip install -r requirements.txt
+export VISTA_DATA_DIR="$HOME/vista-runtime"
+mkdir -p "$VISTA_DATA_DIR" && chmod 700 "$VISTA_DATA_DIR"
+VISTA_INTEL_AUTO=0 .venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python cli.py serve
 ```
 
-Open `http://127.0.0.1:8766` locally, or use an authorized SSH tunnel. Starting the dashboard alone does not start the native sensor. Follow the separate least-privilege sensor instructions in the startup guide. Only inspect networks and files you are authorized to investigate. Do not expose the unauthenticated dashboard to the internet or untrusted local users.
+Use the dashboard on loopback at `http://127.0.0.1:8766`. For remote administration, use authenticated SSH forwarding or an authenticated HTTPS reverse proxy. The app has no independent login; do not expose its backend port or live network evidence publicly. For native capture, use an administrator-authorized Linux service with CAP_NET_RAW and an approved interface; the dashboard need not run as root. See `cli.py native --help`. Current native decoder is limited to nonfragmented IPv4 TCP/UDP flows, with first-observed direction and ten-second windows; optional imports may supply other evidence. Offline inference requires local model files and cached intelligence; external feed refresh is optional. Set `VISTA_INTEL_AUTO=0` for no automatic refresh.
 
-## Research upgrade — coming next
+## Train and reproduce
 
-A separate development version has been prepared but has not yet been validated on the live network:
+Obtain UNSW-NB15 directly from its publisher: https://research.unsw.edu.au/projects/unsw-nb15-dataset . Follow the dataset terms. Run `python research/prepare_unsw.py <raw-partition.csv> <prepared.csv>` for each of partitions 1 and 2. Compare the converted-file hashes against the experiment reports; differences in line endings/formatting may change hashes. Use distinct training and testing files:
 
-- Configurable 1–60-second flow windows, batch inference and baseline drift reporting.
-- Administrator-enabled bounded full-packet PCAP retention.
-- Per-source intelligence freshness and improved packet counters.
-- Model validation and inference latency measurements.
-- Local listening-port exposure assessment and review recommendations.
-- Further planned work: automatic offline file-to-intelligence correlation and a locally populated malware fingerprint catalog (not included in the prepared upgrade).
-
-These features are **not included in this original release**. Shorter aggregation windows are not a measured end-to-end speed advantage. Later research includes GPU/NPU acceleration, multi-sensor correlation, multi-hop traceback, an authorized network port scanner, automated installation and executable distribution.
-
-## Testing
-
-```bash
-python -m pip install -r requirements.txt -r requirements-dev.txt
-VISTA_INTEL_AUTO=0 python -m unittest discover -s tests -v
-node --check static/app.js
-node tests/test_dashboard.js
+```sh
+.venv/bin/python cli.py train-benchmark --dataset unsw \
+  --train /path/to/unsw_train.csv --test /path/to/unsw_test.csv \
+  --holdout Reconnaissance --max-rows 1000000
 ```
 
-The original 50 Python tests and JavaScript syntax/DOM checks passed in the local build environment. GitHub Actions runs the suite on pushes and pull requests; consult the workflow for the actual remote result. Real browser and live network/provider validation are not replaced by automated tests. Sample data are synthetic; never import them into the live investigation database.
+The model is saved as `benchmark-shadow.joblib` and the results as `benchmark-report.json` under VISTA_DATA_DIR. The benchmark model is experimental shadow inference, not an automatically enforced live alert policy. The local behavioral baseline and supervised adaptive model are separate components. Load only trusted joblib files (deserialization can execute code). Do not commit private captures, datasets, runtime models, databases, certificates, credentials or local network information. This repository contains synthetic fixtures and aggregate reports only. The two DDoS files collected on 15 December were not used in these results. Future work: independent capture/day evaluation, DDoS detection, false-positive reduction and open-set classification.
 
-## Research context and documentation
+## Verification
 
-*When the Evidence Lies: Accelerator-Aware Counterfactual Origin Verification for Real-Time Cyber Intrusion Investigation.* The research evaluates detection latency, traceback latency, accuracy, false attribution, resource use and resilience during network disconnection. No superiority over competing platforms is claimed.
-
-- [Native installation guide](STANDALONE_START.md)
-- [Implementation history](IMPLEMENTATION_HISTORY.md)
-- [Assurance and limitations](ASSURANCE.md)
-- [Synthetic demonstration](PRESENTATION.md)
-
-Developed by Corey Jarman / Skylinee Research. Source made available for inspection; no open-source license has been selected. No live packet captures, runtime databases, or credentials are included.
+The operator's Ubuntu server completed 23/23 automated tests after dependency correction, before applying the targeted RF and UI patches. The later RF patch passed targeted benchmark tests in the development environment; the interface patch passed JavaScript syntax and archive checks. The source snapshot is reconstructed from those three distributions, not copied directly from the live host. Live website and sensor operation were observed on 15 December; the local legacy baseline was not ready, and independent live detection performance and UI behavior remain unverified. No GPU/NPU acceleration or automatic upstream attribution is claimed.

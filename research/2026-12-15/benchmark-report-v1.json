@@ -1,0 +1,129 @@
+{
+  "dataset": "unsw",
+  "schema": "packet-count-duration-protocol-v1",
+  "holdout": "reconnaissance",
+  "train": {
+    "files": [
+      {
+        "name": "unsw_train.csv",
+        "sha256": "34d3af94320a45a2e2b5368615dd91327013997ec2b1a8aab93ad7689d8dfff3",
+        "accepted": 690216
+      }
+    ],
+    "skipped": {
+      "unsupported_protocol": 9785
+    },
+    "labels": {
+      "normal": 671639,
+      "exploits": 4363,
+      "reconnaissance": 1733,
+      "dos": 571,
+      "generic": 7498,
+      "shellcode": 223,
+      "fuzzers": 4061,
+      "worms": 24,
+      "backdoors": 46,
+      "analysis": 58
+    }
+  },
+  "test": {
+    "files": [
+      {
+        "name": "unsw_test.csv",
+        "sha256": "df7176ee45c81bca0b649cddb3f38417effb041878fedf0d713728f875c67eee",
+        "accepted": 683649
+      }
+    ],
+    "skipped": {
+      "unsupported_protocol": 16352
+    },
+    "labels": {
+      "normal": 642276,
+      "exploits": 6040,
+      "fuzzers": 4115,
+      "reconnaissance": 2529,
+      "dos": 837,
+      "generic": 27330,
+      "shellcode": 324,
+      "backdoor": 70,
+      "worms": 40,
+      "analysis": 88
+    }
+  },
+  "train_rows": 688483,
+  "test_rows": 335959,
+  "excluded_train_holdout": 1733,
+  "excluded_test_duplicates": 347690,
+  "evaluation_labels": {
+    "normal": 323574,
+    "exploits": 5927,
+    "reconnaissance": 1473,
+    "dos": 768,
+    "generic": 690,
+    "shellcode": 166,
+    "backdoor": 70,
+    "fuzzers": 3168,
+    "worms": 35,
+    "analysis": 88
+  },
+  "random_forest_known": {
+    "precision": 0.5715202052597819,
+    "recall": 0.9798387096774194,
+    "f1": 0.7219446320054017,
+    "confusion": [
+      [
+        315558,
+        8016
+      ],
+      [
+        220,
+        10692
+      ]
+    ]
+  },
+  "naive_bayes_known": {
+    "precision": 0.11464425133489882,
+    "recall": 0.7024376832844574,
+    "f1": 0.19711717735402656,
+    "confusion": [
+      [
+        264380,
+        59194
+      ],
+      [
+        3247,
+        7665
+      ]
+    ]
+  },
+  "fusion_all": {
+    "precision": 0.249367774566474,
+    "recall": 0.22293096487686717,
+    "f1": 0.2354094726520868,
+    "confusion": [
+      [
+        315263,
+        8311
+      ],
+      [
+        9624,
+        2761
+      ]
+    ]
+  },
+  "false_positive_rate": 0.02568500559377453,
+  "heldout_any_alert_recall": 0.00746775288526816,
+  "heldout_unknown_recall": 0.0033944331296673455,
+  "batch_inference_seconds": 4.983664863044396,
+  "batch_inference_ms_per_flow": 0.014834146020926352,
+  "thresholds": {
+    "rf_vote": 0.75,
+    "isolation_contamination": 0.02
+  },
+  "limitations": [
+    "Offline dataset evaluation, not proof of zero-day detection",
+    "Exact feature duplicate exclusion is not session-level isolation; partition by capture/day independently",
+    "Live ten-second window and capture semantics may differ from benchmark flows",
+    "RF vote is not calibrated probability; inference time excludes acquisition and storage"
+  ]
+}

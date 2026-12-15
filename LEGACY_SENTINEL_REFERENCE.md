@@ -1,3 +1,5 @@
+HISTORICAL DEVELOPMENT RECORD — not the authoritative V2 release description. See README.md.
+
 > Historical reference for the supplied Sentinel prototype; README.md supersedes launch, integration and validation details. Old blue-theme screenshots are intentionally omitted.
 
 # VISTA Sentinel — ML attack detection, IP evidence reporting & Ghidra staging
@@ -36,7 +38,7 @@ lsblk -f
 findmnt -t ext4,btrfs,xfs
 ```
 
-In the examples, substitute a **real, writable SSD mount**. Do **not** type the literal placeholder. Your existing other local services do not need modification.
+In the examples, substitute a **real, writable SSD mount**. Do **not** type the literal placeholder. Your existing Hailo / Ollama / Hermes / Skylinee services do not need modification.
 
 ```bash
 # After copying the extracted VISTA_Sentinel_ML_Ghidra folder onto your SSD:

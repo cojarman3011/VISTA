@@ -24,7 +24,7 @@ class IntelligenceTests(unittest.TestCase):
  def test_integrated_api_and_retrospective_match(self):
   with patch.dict(os.environ,{'VISTA_DATA_DIR':self.root,'VISTA_INTEL_AUTO':'0'}):
    sys.modules.pop('app',None); module=importlib.import_module('app')
-   with TestClient(module.app,base_url="http://127.0.0.1:8766",client=("127.0.0.1",50000)) as client:
+   with TestClient(module.app) as client:
     self.assertEqual(client.post('/api/demo').status_code,200)
     self.assertEqual(client.get('/api/cov/lab-complete').json()['technical_origin'],'10.0.0.42')
     self.assertEqual(client.get('/api/cov/lab-conflict').json()['status'],'UNRESOLVED')
