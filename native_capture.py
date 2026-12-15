@@ -1,5 +1,5 @@
 """Passive Linux capture with bounded bidirectional IPv4 TCP/UDP flow windows."""
-import socket,struct,time,json,datetime
+import socket,struct,time,json,datetime,sys
 
 def decode(b):
     if len(b)<34:return
@@ -12,7 +12,24 @@ def decode(b):
     return src,dst,sp,dp,'TCP' if proto==6 else 'UDP',length
 
 def capture(store,interface,duration=0):
-    sock=socket.socket(socket.AF_PACKET,socket.SOCK_RAW,socket.htons(3));sock.bind((interface,0));sock.settimeout(.5)
+    if sys.platform == 'win32':
+        from scapy.all import conf
+        conf.use_pcap = True
+        if not conf.use_pcap:
+            raise RuntimeError('Install Npcap before capturing traffic.')
+        sock = conf.L2listen(iface=interface, promisc=False)
+        if getattr(sock, 'linktype', 1) != 1:
+            sock.close()
+            raise RuntimeError('Only Ethernet interfaces are supported.')
+        def receive():
+            if sock.select([sock], .5):
+                packet = sock.recv()
+                return decode(bytes(packet)) if packet is not None else None
+            return None
+    else:
+        sock=socket.socket(socket.AF_PACKET,socket.SOCK_RAW,socket.htons(3));sock.bind((interface,0));sock.settimeout(.5)
+        def receive():
+            return decode(sock.recv(65535))
     start=time.monotonic();last=start;flows={};dropped=0
     def flush():
         if flows:
@@ -23,7 +40,7 @@ def capture(store,interface,duration=0):
             flows.clear()
     try:
         while not duration or time.monotonic()-start<duration:
-            try:b=sock.recv(65535);item=decode(b)
+            try:item=receive()
             except socket.timeout:item=None
             now=time.monotonic()
             if item:
