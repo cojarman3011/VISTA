@@ -60,7 +60,8 @@ def main():
     root=require_root()
     if args.action=='serve':
         import uvicorn
-        uvicorn.run('app:app',host='127.0.0.1',port=8766,reload=False,
+        from app import app
+        uvicorn.run(app,host='127.0.0.1',port=8766,reload=False,
                     proxy_headers=False,log_level='info')
         return
     if args.action=='train-supervised':
@@ -71,6 +72,10 @@ def main():
         print(json.dumps(train(root,args.train,args.test,args.dataset,args.holdout,args.max_rows),indent=2));return
     if args.action=='native-discover':
         import socket
+        if sys.platform == 'win32':
+            from scapy.all import conf
+            conf.use_pcap = True
+            print(json.dumps([{'name': i.name, 'description': i.description, 'network_name': i.network_name} for i in conf.ifaces.values()],indent=2));return
         print(json.dumps(socket.if_nameindex()));return
     store=Vista(root)
     if args.action=='native':
