@@ -1,0 +1,33 @@
+name: Windows V2 prototype
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows-v2]
+    paths: ['.github/workflows/windows-build.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install
+        run: python -m pip install -r requirements.txt pyinstaller scapy
+      - name: Build
+        run: python -m PyInstaller --noconfirm --onedir --name VISTA_Sentinel_V2 --add-data "static;static" --collect-submodules sklearn --collect-submodules scapy --collect-submodules uvicorn windows_launcher.py
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $env:VISTA_DATA_DIR = Join-Path $env:RUNNER_TEMP 'vista-test'
+          $env:VISTA_INTEL_AUTO = '0'
+          New-Item -ItemType Directory -Force $env:VISTA_DATA_DIR
+          & .\dist\VISTA_Sentinel_V2\VISTA_Sentinel_V2.exe status
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VISTA-Sentinel-V2-Windows-prototype
+          path: dist/VISTA_Sentinel_V2/
